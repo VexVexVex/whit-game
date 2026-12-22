@@ -9,17 +9,34 @@
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
 
-  const GROUND_HEIGHT = 90;
-  const GRAVITY = 1500;
-  const FLAP_VELOCITY = -430;
-  const PIPE_WIDTH = 68;
-  const PIPE_GAP = 160;
-  const PIPE_SPEED = 170;
-  const PIPE_INTERVAL = 1.55;
+  const GROUND_HEIGHT = 110;
+  const GRAVITY = 1700;
+  const FLAP_VELOCITY = -480;
+  const PIPE_WIDTH = 92;
+  const PIPE_GAP = 190;
+  const PIPE_SPEED = 190;
+  const PIPE_INTERVAL = 1.6;
   const BIRD_X = WIDTH * 0.28;
-  const BIRD_RADIUS = 15;
+  const BIRD_RADIUS = 26;
 
   const STORAGE_KEY = "flappyBirdHighScore";
+
+  const birdImg = new Image();
+  birdImg.src = "assets/bird.png";
+  let birdImgLoaded = false;
+  birdImg.onload = () => {
+    birdImgLoaded = true;
+  };
+
+  const pipeImgs = [1, 2, 3, 4, 5].map((n) => {
+    const img = new Image();
+    img.src = `assets/cloud${n}.png`;
+    img.loaded = false;
+    img.onload = () => {
+      img.loaded = true;
+    };
+    return img;
+  });
 
   let highScore = Number(localStorage.getItem(STORAGE_KEY)) || 0;
   let state = "ready";
@@ -98,6 +115,13 @@
     bird.wingPhase = 0;
   }
 
+  function pickPipeImage() {
+    if (score < 3) return null;
+    const chance = Math.min(0.85, 0.15 + (score - 3) * 0.08);
+    if (Math.random() > chance) return null;
+    return pipeImgs[Math.floor(Math.random() * pipeImgs.length)] || null;
+  }
+
   function spawnPipe() {
     const margin = 60;
     const usable = HEIGHT - GROUND_HEIGHT - margin * 2 - PIPE_GAP;
@@ -106,6 +130,7 @@
       x: WIDTH,
       gapY,
       scored: false,
+      img: pickPipeImage(),
     });
   }
 
@@ -242,13 +267,35 @@
 
   function drawPipes() {
     for (const pipe of pipes) {
-      drawPipe(pipe.x, 0, PIPE_WIDTH, pipe.gapY, true);
+      drawPipe(pipe.x, 0, PIPE_WIDTH, pipe.gapY, true, pipe.img);
       const bottomY = pipe.gapY + PIPE_GAP;
-      drawPipe(pipe.x, bottomY, PIPE_WIDTH, HEIGHT - GROUND_HEIGHT - bottomY, false);
+      drawPipe(pipe.x, bottomY, PIPE_WIDTH, HEIGHT - GROUND_HEIGHT - bottomY, false, pipe.img);
     }
   }
 
-  function drawPipe(x, y, w, h, isTop) {
+  function drawPipe(x, y, w, h, isTop, img) {
+    const capH = 32;
+    const capX = x - 6;
+    const capW = w + 12;
+    const capY = isTop ? y + h - capH : y;
+
+    if (img && img.loaded && img.naturalWidth > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.rect(capX, capY, capW, capH);
+      ctx.clip();
+      // Stretch image over the full pipe region (including cap overhang)
+      ctx.drawImage(img, capX, y, capW, h);
+      ctx.restore();
+
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+      ctx.strokeRect(capX + 1.5, capY + 1.5, capW - 3, capH - 3);
+      return;
+    }
+
     const bodyGradient = ctx.createLinearGradient(x, 0, x + w, 0);
     bodyGradient.addColorStop(0, "#6bbf3f");
     bodyGradient.addColorStop(0.35, "#8ed94f");
@@ -262,13 +309,10 @@
     ctx.lineWidth = 3;
     ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
 
-    const capH = 26;
-    const capY = isTop ? y + h - capH : y;
-
     ctx.fillStyle = bodyGradient;
-    ctx.fillRect(x - 5, capY, w + 10, capH);
+    ctx.fillRect(capX, capY, capW, capH);
     ctx.strokeStyle = "#2f6b18";
-    ctx.strokeRect(x - 5 + 1.5, capY + 1.5, w + 10 - 3, capH - 3);
+    ctx.strokeRect(capX + 1.5, capY + 1.5, capW - 3, capH - 3);
 
     ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
     ctx.fillRect(x + 8, y, 7, h);
@@ -312,46 +356,41 @@
     ctx.translate(bird.x, bird.y);
     ctx.rotate(bird.rotation);
 
-    const wingLift = Math.sin(bird.wingPhase) * 5;
+    const bodyR = BIRD_RADIUS + 3;
+    const bodySize = bodyR * 2.2;
 
-    ctx.fillStyle = "#f5d13b";
-    ctx.strokeStyle = "#c99a1e";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, BIRD_RADIUS, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    if (birdImgLoaded) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, bodyR, 0, Math.PI * 2);
+      ctx.clip();
+      const aspect = birdImg.naturalWidth / birdImg.naturalHeight || 1;
+      let drawW = bodySize;
+      let drawH = bodySize;
+      if (aspect > 1) {
+        drawH = bodySize;
+        drawW = bodySize * aspect;
+      } else {
+        drawW = bodySize;
+        drawH = bodySize / aspect;
+      }
+      ctx.drawImage(birdImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
 
-    ctx.fillStyle = "#f7e07a";
-    ctx.beginPath();
-    ctx.arc(-2, 4, BIRD_RADIUS * 0.62, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(6, -5, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#222";
-    ctx.beginPath();
-    ctx.arc(8, -5, 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#f08a24";
-    ctx.beginPath();
-    ctx.moveTo(BIRD_RADIUS - 1, 1);
-    ctx.lineTo(BIRD_RADIUS + 11, 5);
-    ctx.lineTo(BIRD_RADIUS - 1, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "#c26a16";
-    ctx.stroke();
-
-    ctx.fillStyle = "#f2b134";
-    ctx.strokeStyle = "#c99a1e";
-    ctx.beginPath();
-    ctx.ellipse(-6, 3 + wingLift, 9, 6, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.25)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, bodyR, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#f5d13b";
+      ctx.strokeStyle = "#c99a1e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, BIRD_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
